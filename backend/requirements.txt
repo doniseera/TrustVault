@@ -8,3 +8,4 @@ passlib[bcrypt]
 email-validator
 pytest
 httpx
+psycopg[binary]
