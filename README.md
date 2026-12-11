@@ -68,6 +68,15 @@ npm run dev
 
 The Vite development server runs at `http://localhost:5173`. Set `VITE_API_BASE_URL` if your backend runs on a different URL than `http://127.0.0.1:8000`.
 
+## Production Deployment (Render + Vercel)
+
+- **Backend (Render):** Configured via [render.yaml](render.yaml) (`rootDir: backend`, `buildCommand: pip install -r requirements.txt`, `startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/api/health`).
+  - Set `SECRET_KEY`, `DATABASE_URL` (PostgreSQL `postgresql://` or `postgres://` supported via `psycopg2-binary`), and `FRONTEND_ORIGIN=https://trust-vault-doniseera.vercel.app`.
+- **Frontend (Vercel):** Set Root Directory to `frontend`.
+  - [frontend/vercel.json](frontend/vercel.json) rewrites all client-side React Router routes to `/index.html`.
+  - [frontend/.env.production](frontend/.env.production) sets `VITE_API_BASE_URL=https://trustvault-backend-wabr.onrender.com` (also configurable in Vercel Environment Variables).
+  - Ensure **Vercel Deployment Protection** is disabled (or set to Standard Protection only for previews) if public users should reach `https://trust-vault-doniseera.vercel.app` without logging into Vercel SSO.
+
 ## Running tests
 
 From `backend/` with the virtual environment activated:

@@ -27,6 +27,18 @@ _load_env_file(PROJECT_ROOT / ".env")
 _load_env_file(BASE_DIR / ".env")
 
 
+def _normalize_database_url(raw_db_url: str) -> str:
+    """Normalize local SQLite and Render PostgreSQL connection strings."""
+    cleaned = raw_db_url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql://" + cleaned.removeprefix("postgres://")
+    if cleaned.startswith("sqlite:///./"):
+        rel_path = cleaned.removeprefix("sqlite:///./")
+        db_path = (BASE_DIR / rel_path).resolve()
+        return f"sqlite:///{db_path.as_posix()}"
+    return cleaned
+
+
 class Settings:
     """Application settings loaded from environment variables."""
 
@@ -39,13 +51,9 @@ class Settings:
             os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "120")
         )
 
-        raw_db_url = os.getenv("DATABASE_URL", "sqlite:///./trustvault.db")
-        if raw_db_url.startswith("sqlite:///./"):
-            rel_path = raw_db_url.removeprefix("sqlite:///./")
-            db_path = (BASE_DIR / rel_path).resolve()
-            self.database_url = f"sqlite:///{db_path.as_posix()}"
-        else:
-            self.database_url = raw_db_url
+        self.database_url: str = _normalize_database_url(
+            os.getenv("DATABASE_URL", "sqlite:///./trustvault.db")
+        )
 
         raw_upload_dir = Path(os.getenv("UPLOAD_DIR", "./storage"))
         self.upload_dir: Path = (
@@ -57,12 +65,26 @@ class Settings:
         self.max_upload_size_mb: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20"))
         self.max_upload_size_bytes: int = self.max_upload_size_mb * 1024 * 1024
 
-        raw_origins = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
-        parsed = [o.strip() for o in raw_origins.split(",") if o.strip()]
-        for default_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+        raw_origins = os.getenv(
+            "FRONTEND_ORIGIN",
+            "https://trust-vault-doniseera.vercel.app,http://localhost:5173",
+        )
+        extra_origins = os.getenv("FRONTEND_ORIGINS", "")
+        combined = ",".join(part for part in (raw_origins, extra_origins) if part)
+        parsed = [o.strip().rstrip("/") for o in combined.split(",") if o.strip()]
+
+        for default_origin in (
+            "https://trust-vault-doniseera.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ):
             if default_origin not in parsed:
                 parsed.append(default_origin)
         self.cors_origins: list[str] = parsed
+        self.cors_origin_regex: str = os.getenv(
+            "FRONTEND_ORIGIN_REGEX",
+            r"^https://trust-vault-doniseera(?:-[a-z0-9-]+)?\.vercel\.app$",
+        )
 
 
 @lru_cache

@@ -1,4 +1,8 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
+const DEFAULT_API_BASE = import.meta.env.PROD
+  ? 'https://trustvault-backend-wabr.onrender.com'
+  : 'http://127.0.0.1:8000'
+
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE).replace(/\/$/, '')
 const TOKEN_KEY = 'trustvault_token'
 
 export class ApiError extends Error {
@@ -21,6 +25,17 @@ export function setStoredToken(token) {
   }
 }
 
+async function safeFetch(url, options) {
+  try {
+    return await fetch(url, options)
+  } catch {
+    throw new ApiError(
+      'Unable to reach the TrustVault backend server. Please wait a moment and try again.',
+      0
+    )
+  }
+}
+
 async function parseErrorMessage(response) {
   try {
     const data = await response.json()
@@ -33,6 +48,17 @@ async function parseErrorMessage(response) {
     return `Request failed with status ${response.status}`
   } catch {
     return `Request failed with status ${response.status}`
+  }
+}
+
+function notifyIfUnauthorized(path, status) {
+  if (
+    status === 401 &&
+    !path.startsWith('/api/auth/login') &&
+    !path.startsWith('/api/auth/register')
+  ) {
+    setStoredToken(null)
+    window.dispatchEvent(new Event('trustvault:unauthorized'))
   }
 }
 
@@ -49,12 +75,13 @@ export async function apiRequest(path, options = {}) {
     headers.set('Content-Type', 'application/json')
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await safeFetch(`${API_BASE}${path}`, {
     ...options,
     headers,
   })
 
   if (!response.ok) {
+    notifyIfUnauthorized(path, response.status)
     const message = await parseErrorMessage(response)
     throw new ApiError(message, response.status)
   }
@@ -94,10 +121,12 @@ export const documentsApi = {
     }),
   async preview(id) {
     const token = getStoredToken()
-    const response = await fetch(`${API_BASE}/api/documents/${id}/preview`, {
+    const path = `/api/documents/${id}/preview`
+    const response = await safeFetch(`${API_BASE}${path}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
     if (!response.ok) {
+      notifyIfUnauthorized(path, response.status)
       throw new ApiError(await parseErrorMessage(response), response.status)
     }
     const contentType = response.headers.get('content-type') || ''
@@ -112,10 +141,12 @@ export const documentsApi = {
   },
   async download(id, fallbackFilename = 'document') {
     const token = getStoredToken()
-    const response = await fetch(`${API_BASE}/api/documents/${id}/download`, {
+    const path = `/api/documents/${id}/download`
+    const response = await safeFetch(`${API_BASE}${path}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
     if (!response.ok) {
+      notifyIfUnauthorized(path, response.status)
       throw new ApiError(await parseErrorMessage(response), response.status)
     }
 

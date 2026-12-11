@@ -433,3 +433,36 @@ def test_inline_preview_metadata_preview_and_owner_delete(client):
         e["actor_email"] == "eve@example.com" and e["result"] == "denied"
         for e in audit_entries
     )
+
+
+def test_production_cors_and_database_url_normalization():
+    from app.config import _normalize_database_url
+
+    assert (
+        _normalize_database_url("postgres://user:pass@host:5432/db")
+        == "postgresql://user:pass@host:5432/db"
+    )
+    assert (
+        _normalize_database_url("postgresql://user:pass@host:5432/db")
+        == "postgresql://user:pass@host:5432/db"
+    )
+
+
+def test_vercel_cors_preflight_and_root_endpoint(client):
+    test_client, _, _ = client
+    root = test_client.get("/")
+    assert root.status_code == 200
+    assert root.json()["status"] == "ok"
+
+    preflight = test_client.options(
+        "/api/auth/login",
+        headers={
+            "Origin": "https://trust-vault-doniseera.vercel.app",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert preflight.status_code == 200
+    assert (
+        preflight.headers.get("access-control-allow-origin")
+        == "https://trust-vault-doniseera.vercel.app"
+    )

@@ -33,6 +33,12 @@ export function AuthProvider({ children }) {
     loadUser()
   }, [loadUser])
 
+  useEffect(() => {
+    const handleUnauthorized = () => clearSession()
+    window.addEventListener('trustvault:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('trustvault:unauthorized', handleUnauthorized)
+  }, [clearSession])
+
   const login = useCallback(async (credentials) => {
     const data = await authApi.login(credentials)
     setStoredToken(data.access_token)
